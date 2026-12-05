@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:1920px; height:1080px; overflow:hidden; background:#0b0d12;
+    font-family:-apple-system,"SF Pro Text","SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif; }
+  #stage { position:relative; width:1920px; height:1080px; }
+
+  /* ---------- INTRO / OUTRO ---------- */
+  .full { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  #intro, #outro { background:radial-gradient(1200px 800px at 50% 40%, #141a26 0%, #0b0d12 70%); color:#fff; z-index:10; }
+  .wordmark { font-size:120px; font-weight:700; letter-spacing:-2px;
+    background:linear-gradient(135deg,#fff 30%,#8fb4ff 100%); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .tagline { font-size:34px; color:#aab4c8; margin-top:18px; font-weight:400; }
+  .pillars { margin-top:70px; width:1080px; }
+  .pillar { display:flex; align-items:baseline; margin-bottom:34px; }
+  .pillar .k { font-size:30px; font-weight:700; color:#7ea6ff; width:330px; flex:none; }
+  .pillar .v { font-size:28px; color:#c6cede; }
+  .closing { margin-top:56px; font-size:32px; color:#e8ecf4; font-weight:600; letter-spacing:.2px; }
+  #outro .sub { font-size:40px; color:#c6cede; margin-top:22px; font-weight:500; }
+  #outro .built { font-size:24px; color:#6b768e; margin-top:70px; letter-spacing:.4px; }
+
+  /* ---------- SCENE ---------- */
+  #scene { position:absolute; inset:0; z-index:5;
+    background:radial-gradient(1100px 900px at 38% 45%, #18202f 0%, #0b0d12 75%); }
+
+  /* phone */
+  #phone { position:absolute; left:270px; top:40px; width:460px; height:1000px;
+    background:#000; border-radius:64px; padding:12px;
+    box-shadow:0 0 0 3px #2c2f36, 0 30px 90px rgba(0,0,0,.7), 0 0 120px rgba(80,120,255,.08); }
+  #screen { position:relative; width:100%; height:100%; background:#fff; border-radius:52px; overflow:hidden; }
+  #island { position:absolute; top:12px; left:50%; transform:translateX(-50%); width:120px; height:32px;
+    background:#000; border-radius:18px; z-index:30; }
+  #statusbar { position:absolute; top:0; left:0; right:0; height:52px; z-index:20; display:flex;
+    align-items:center; justify-content:space-between; padding:6px 30px 0 36px; font-size:19px; font-weight:600; color:#000; }
+  #statusbar .sicons { display:flex; align-items:center; gap:7px; }
+  #sbattery { width:26px; height:12px; border:1.5px solid rgba(0,0,0,.4); border-radius:3.5px; position:relative; }
+  #sbattery::after { content:""; position:absolute; left:1.5px; top:1.5px; bottom:1.5px; width:70%; background:#000; border-radius:1.5px; }
+  #header { position:absolute; top:52px; left:0; right:0; height:88px; z-index:15;
+    background:rgba(248,248,250,.92); border-bottom:1px solid #d7d7dc;
+    display:flex; align-items:center; padding:0 14px; }
+  #header .chev { font-size:34px; color:#0A84FF; font-weight:300; margin-right:6px; margin-top:-2px; }
+  #header .hcenter { flex:1; display:flex; flex-direction:column; align-items:center; margin-top:2px; }
+  #avatar { width:48px; height:48px; border-radius:24px; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(135deg,#5c8dff,#3254c8); color:#fff; font-size:23px; font-weight:600; }
+  #header .hname { font-size:15px; color:#333; margin-top:3px; font-weight:500; }
+  #header .hicons { display:flex; gap:20px; align-items:center; color:#0A84FF; }
+  #chatwrap { position:absolute; top:140px; left:0; right:0; bottom:96px; overflow:hidden; background:#fff; }
+  #chatclip { position:absolute; inset:0; overflow:hidden; }
+  #chat { position:absolute; left:0; right:0; top:0; padding:10px 0 20px; }
+  .tslabel { position:absolute; left:0; right:0; top:8px; text-align:center; font-size:15.5px; color:#8e8e93; margin:6px 0 12px; font-weight:500; }
+
+  .item { position:absolute; left:0; right:0; padding:0 16px; }
+  .row { display:flex; }
+  .row.out { justify-content:flex-end; }
+  .bubble { position:relative; max-width:78%; padding:12px 17px; font-size:22px; line-height:1.32;
+    border-radius:25px; white-space:pre-wrap; word-wrap:break-word; }
+  .in .bubble { background:#e9e9eb; color:#000; border-bottom-left-radius:5px; }
+  .out .bubble { background:#0A84FF; color:#fff; border-bottom-right-radius:5px; }
+  .tail { position:absolute; bottom:0; width:22px; height:22px; }
+  .in .tail { left:-7px; }
+  .out .tail { right:-7px; }
+  .delivered { text-align:right; font-size:15px; color:#8e8e93; margin-top:4px; padding-right:6px; font-weight:500; }
+
+  .typingbubble { background:#e9e9eb; border-radius:25px; border-bottom-left-radius:5px; padding:16px 18px 14px;
+    display:inline-flex; gap:7px; align-items:center; position:relative; }
+  .tdot { width:11px; height:11px; border-radius:50%; background:#9a9aa0; }
+
+  #inputbar { position:absolute; bottom:0; left:0; right:0; height:96px; z-index:15; background:rgba(248,248,250,.95);
+    border-top:1px solid #d7d7dc; display:flex; align-items:flex-start; padding:14px 16px 0; gap:12px; }
+  #inputbar .plus { width:36px; height:36px; border-radius:18px; background:#e2e2e7; color:#777; font-size:24px;
+    display:flex; align-items:center; justify-content:center; font-weight:300; margin-top:3px; }
+  #inputbar .field { flex:1; height:44px; border:1px solid #cfcfd4; border-radius:22px; padding:9px 16px;
+    font-size:20px; color:#8e8e93; background:#fff; }
+
+  /* side panel */
+  #panel { position:absolute; left:830px; top:300px; width:640px; }
+  #beatcap { font-size:26px; font-weight:600; color:#8fb4ff; letter-spacing:.3px; margin-bottom:6px;
+    text-transform:uppercase; font-size:22px; }
+  #paneltitle { font-size:40px; font-weight:700; color:#eef1f7; margin-bottom:34px; letter-spacing:-.5px; }
+  #chips { display:flex; flex-direction:column; gap:16px; }
+  .chip { display:flex; align-items:center; gap:14px; background:rgba(255,255,255,.05);
+    border:1px solid rgba(140,170,255,.22); border-radius:14px; padding:16px 22px; width:fit-content; min-width:340px; }
+  .chip .name { font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:24px; color:#dfe6f5; }
+  .chip .status { margin-left:auto; font-size:22px; color:#63d68b; font-weight:600; }
+  .chip .spin { width:18px; height:18px; border-radius:50%; border:2.5px solid rgba(140,170,255,.25);
+    border-top-color:#8fb4ff; margin-left:auto; }
+  #panelfoot { margin-top:40px; font-size:20px; color:#5d6880; font-style:italic; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <div id="scene">
+    <div id="phone">
+      <div id="screen">
+        <div id="island"></div>
+        <div id="statusbar">
+          <span>9:41</span>
+          <span class="sicons">
+            <svg width="20" height="12" viewBox="0 0 20 12"><rect x="0" y="7" width="3" height="5" rx="0.8" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="0.8" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="0.8" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="0.8" fill="#000" opacity=".35"/></svg>
+            <svg width="18" height="12" viewBox="0 0 18 12"><path d="M9 11.2 5.8 7.7a4.8 4.8 0 0 1 6.4 0z" fill="#000"/><path d="M3.6 5.4a8.2 8.2 0 0 1 10.8 0l-1.7 1.9a5.7 5.7 0 0 0-7.4 0z" fill="#000"/><path d="M1.2 3.1a11.7 11.7 0 0 1 15.6 0L15.1 5A9.2 9.2 0 0 0 2.9 5z" fill="#000"/></svg>
+            <span id="sbattery"></span>
+          </span>
+        </div>
+        <div id="header">
+          <span class="chev">‹</span>
+          <div class="hcenter">
+            <div id="avatar">A</div>
+            <div class="hname">Aster</div>
+          </div>
+          <div class="hicons">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.45c.9.34 1.84.57 2.8.7a2 2 0 0 1 1.7 2.05z"/></svg>
+            <svg width="28" height="22" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1" y="3" width="16" height="14" rx="3"/><path d="M17 8.5 25 4v12l-8-4.5" stroke-linejoin="round"/></svg>
+          </div>
+        </div>
+        <div id="chatwrap"><div id="chatclip"><div id="chat"></div></div></div>
+        <div id="inputbar">
+          <div class="plus">+</div>
+          <div class="field">iMessage</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel">
+      <div id="beatcap"></div>
+      <div id="paneltitle">What Aster is doing</div>
+      <div id="chips"></div>
+    </div>
+  </div>
+
+  <div id="intro" class="full">
+    <div class="wordmark" id="iWord">Aster</div>
+    <div class="tagline" id="iTag">Your personal executive assistant — over iMessage.</div>
+    <div class="pillars">
+      <div class="pillar" id="p0"><span class="k">Money</span><span class="v">Spending, budgets, goals, portfolio, daily market brief</span></div>
+      <div class="pillar" id="p1"><span class="k">Relationships</span><span class="v">Contacts, meetings, birthdays, follow-ups</span></div>
+      <div class="pillar" id="p2"><span class="k">Capture &amp; recall</span><span class="v">Notes, reminders, price watches, search</span></div>
+    </div>
+    <div class="closing" id="iClose">Proactive. Takes errands to the finish. Asks before it acts.</div>
+  </div>
+
+  <div id="outro" class="full">
+    <div class="wordmark">Aster</div>
+    <div class="sub">Texts like a chief of staff.</div>
+    <div class="built">Built with eve</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------------- timing data ----------------
+var GAP = 10, TYPING_H = 58;
+
+var beats = [
+  { start:20, caption:"Daily brief", user:"morning",
+    tools:["morning_brief","market","finance_report","reminders"],
+    aster:"Good morning — Mon Dec 7.\nS&P 500 6,812 (+0.4%) · 10Y 4.12% · BTC $97.4k (−1.2%)\nYour NVDA is up 2.1%. Dining is at 78% of $400.\nHeads up: Netflix renews Thu ($22.99). Dana's birthday is Sat." },
+  { start:35.5, caption:"Capture spending + people", user:"Spent $64 at Nopa, dinner with Marcus",
+    tools:["finance","log_interaction"],
+    aster:"Logged −$64.00 Dining. Dining is now at 94% of $400 with 24 days left.\nSaved: dinner with Marcus, today." },
+  { start:49.5, caption:"Contacts & smart follow-ups", user:"Met Priya Shah at the fintech mixer — VP Product at Ramp. Follow up in a week if she hasn't replied",
+    tools:["contacts","reminders"],
+    aster:"Saved Priya Shah (VP Product, Ramp), met at fintech mixer.\nFollow-up set: Mon Dec 14, 9:00 — only if she hasn't replied." },
+  { start:64, caption:"Answers from your own data", user:"How much am I spending on subscriptions?",
+    tools:["finance_report · recurring"],
+    aster:"$187.42/mo across 9 subscriptions.\nNew: Notion AI $10/mo (since Nov 18).\nRising: Spotify $11.99 → $12.99." },
+  { start:78.5, caption:"Price watches", user:"Watch AirPods Pro, tell me if it drops under $199",
+    tools:["watches"],
+    aster:"Watching AirPods Pro. I'll flag it the moment it's under $199." }
+];
+
+// beat 6: two exchanges
+var beat6 = { start:90, caption:"Approval before anything leaves your records",
+  user1:"Text Dana happy early birthday and ask about dinner Sat",
+  tools1:["approvals · propose"],
+  aster1:"Draft:\n“Happy early birthday, Dana! Free for dinner Saturday? My treat.”\nSend this to Dana? Reply Y/N.",
+  user2:"Y", user2at:101,
+  tools2:["approvals · resolve"],
+  aster2:"Approved — sent to Dana." };
+
+// build flat event/item list
+// item: {kind:'in'|'out'|'typing', text, appear, remove?}
+var items = [];
+var beatChips = []; // {beatIndex or 6a/6b, name, at, done}
+function typingDur(text){ return Math.min(3.4, Math.max(1.6, 1.3 + text.length*0.012)); }
+
+beats.forEach(function(b){
+  var uAt = b.start + 0.5;
+  var tAt = uAt + 1.1;
+  var aAt = tAt + typingDur(b.aster);
+  items.push({kind:'out', text:b.user, appear:uAt});
+  items.push({kind:'typing', appear:tAt, remove:aAt});
+  items.push({kind:'in', text:b.aster, appear:aAt});
+  b._userAt = uAt; b._asterAt = aAt;
+  b.tools.forEach(function(name,i){
+    beatChips.push({beat:b.start, name:name, at:tAt+0.4+i*0.55, done:tAt+1.15+i*0.55});
+  });
+});
+(function(){
+  var b = beat6;
+  var uAt = b.start + 0.5, tAt = uAt + 1.1, aAt = tAt + typingDur(b.aster1);
+  items.push({kind:'out', text:b.user1, appear:uAt});
+  items.push({kind:'typing', appear:tAt, remove:aAt});
+  items.push({kind:'in', text:b.aster1, appear:aAt});
+  b.tools1.forEach(function(name,i){ beatChips.push({beat:b.start, name:name, at:tAt+0.4+i*0.55, done:tAt+1.15+i*0.55}); });
+  var u2 = b.user2at, t2 = u2 + 1.0, a2 = t2 + 1.6;
+  items.push({kind:'out', text:b.user2, appear:u2});
+  items.push({kind:'typing', appear:t2, remove:a2});
+  items.push({kind:'in', text:b.aster2, appear:a2});
+  b.tools2.forEach(function(name,i){ beatChips.push({beat:b.start, name:name, at:t2+0.3+i*0.5, done:t2+1.0+i*0.5, round2:true}); });
+})();
+
+// ---------------- build DOM ----------------
+var chat = document.getElementById('chat');
+var tailIn = '<svg class="tail" viewBox="0 0 22 22"><path d="M22 0 C 12 2, 4 10, 0 22 L 15 22 Z" fill="#e9e9eb"/></svg>';
+var tailOut = '<svg class="tail" viewBox="0 0 22 22"><path d="M0 0 C 10 2, 18 10, 22 22 L 7 22 Z" fill="#0A84FF"/></svg>';
+
+// timestamp label at top
+var tsl = document.createElement('div');
+tsl.className = 'tslabel';
+tsl.textContent = 'Mon, Dec 7, 9:41 AM';
+chat.appendChild(tsl);
+
+items.forEach(function(it){
+  var el = document.createElement('div');
+  el.className = 'item';
+  if (it.kind === 'typing') {
+    el.innerHTML = '<div class="row in"><div class="typingbubble">'+tailIn.replace('class="tail"','class="tail" style="left:-7px"')+'<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span></div></div>';
+  } else {
+    var tail = it.kind==='in' ? tailIn : tailOut;
+    var delivered = it.kind==='out' ? '<div class="delivered">Delivered</div>' : '';
+    el.innerHTML = '<div class="row '+it.kind+'"><div class="bubble">'+tail+'<span class="btxt"></span></div></div>'+delivered;
+    el.querySelector('.btxt').textContent = it.text;
+  }
+  chat.appendChild(el);
+  it.el = el;
+});
+
+// measure heights (all elements in flow, absolute inside .item but items are absolute — measure inner)
+// We position items manually: measure each item's content height.
+items.forEach(function(it){
+  it.el.style.position = 'relative'; // temporary in-flow for measuring
+});
+chat.style.position = 'relative';
+var tsH = tsl.offsetHeight + 18;
+items.forEach(function(it){
+  it.h = it.el.offsetHeight + GAP;
+  it.el.style.position = 'absolute';
+});
+
+// precompute layout keyframes: event times = union of appear/remove times
+var evTimes = {};
+items.forEach(function(it){ evTimes[it.appear]=1; if(it.remove) evTimes[it.remove]=1; });
+var times = Object.keys(evTimes).map(Number).sort(function(a,b){return a-b});
+
+// layout function: given t, returns array of {item, y} and total height
+function layoutAt(t){
+  var y = tsH, out = [];
+  items.forEach(function(it){
+    var vis = t >= it.appear && !(it.remove && t >= it.remove);
+    if (vis) { out.push({it:it, y:y}); y += it.h; }
+  });
+  return {rows:out, total:y};
+}
+
+// scroll keyframes: at each event time compute target scroll, animate over 0.7s
+var VIEW_H = document.getElementById('chatwrap').clientHeight; // ~864
+var scrollSegs = [];
+var curScroll = 0, lastT = 0;
+function evalScrollPre(t){
+  // evaluate piecewise up to t using scrollSegs built so far
+  for (var i=scrollSegs.length-1;i>=0;i--){
+    if (t >= scrollSegs[i].start){
+      var s = scrollSegs[i];
+      var p = Math.min(1,(t-s.start)/s.dur);
+      var e = 1-Math.pow(1-p,3);
+      return s.from + (s.to-s.from)*e;
+    }
+  }
+  return 0;
+}
+times.forEach(function(tt){
+  var L = layoutAt(tt + 0.0001);
+  var target = Math.max(0, L.total - VIEW_H + 30);
+  var from = evalScrollPre(tt);
+  if (Math.abs(target-from) > 0.5) scrollSegs.push({start:tt, from:from, to:target, dur:0.7});
+});
+function scrollAt(t){
+  for (var i=scrollSegs.length-1;i>=0;i--){
+    if (t >= scrollSegs[i].start){
+      var s = scrollSegs[i];
+      var p = Math.min(1,(t-s.start)/s.dur);
+      var e = 1-Math.pow(1-p,3);
+      return s.from + (s.to-s.from)*e;
+    }
+  }
+  return 0;
+}
+
+// chips DOM
+var chipsEl = document.getElementById('chips');
+var chipNodes = {};
+beatChips.forEach(function(c){
+  var d = document.createElement('div');
+  d.className = 'chip';
+  d.innerHTML = '<span class="name"></span><span class="spin"></span><span class="status" style="display:none">✓</span>';
+  d.querySelector('.name').textContent = c.name;
+  chipsEl.appendChild(d);
+  c.el = d;
+});
+
+// caption list for panel
+var captions = [];
+beats.forEach(function(b){ captions.push({start:b.start, text:b.caption}); });
+captions.push({start:beat6.start, text:beat6.caption});
+
+function clamp01(x){ return Math.max(0, Math.min(1, x)); }
+function easeOut(p){ return 1-Math.pow(1-p,3); }
+function fade(t, a, b){ return clamp01((t-a)/(b-a)); } // 0->1 between a,b
+
+// ---------------- main render ----------------
+var introEl = document.getElementById('intro');
+var sceneEl = document.getElementById('scene');
+var outroEl = document.getElementById('outro');
+var beatcapEl = document.getElementById('beatcap');
+var chatEl = document.getElementById('chat');
+
+window.renderAt = function(t){
+  // ------- intro -------
+  var introOp = t < 18.4 ? 1 : 1 - fade(t, 18.4, 20);
+  if (t > 20) introOp = 0;
+  introEl.style.opacity = introOp;
+  introEl.style.display = introOp <= 0 ? 'none' : 'flex';
+  document.getElementById('iWord').style.opacity = fade(t, 0.3, 1.3);
+  document.getElementById('iWord').style.transform = 'translateY(' + (20*(1-easeOut(fade(t,0.3,1.3)))) + 'px)';
+  document.getElementById('iTag').style.opacity = fade(t, 1.2, 2.2);
+  for (var pi=0; pi<3; pi++){
+    var el = document.getElementById('p'+pi);
+    var st = 3.4 + pi*2.6;
+    el.style.opacity = fade(t, st, st+1.0);
+    el.style.transform = 'translateX(' + (30*(1-easeOut(fade(t,st,st+1.0)))) + 'px)';
+  }
+  document.getElementById('iClose').style.opacity = fade(t, 12.6, 13.8);
+
+  // ------- outro -------
+  var outroOp = fade(t, 115, 116.2);
+  outroOp *= (t > 119.4) ? (1 - fade(t,119.4,120)*0.15) : 1;
+  outroEl.style.opacity = outroOp;
+  outroEl.style.display = outroOp <= 0 ? 'none' : 'flex';
+  outroEl.style.zIndex = 20;
+
+  // ------- scene -------
+  var sceneOp = fade(t, 19, 20) * (1 - fade(t, 114.6, 116));
+  sceneEl.style.opacity = sceneOp;
+  sceneEl.style.display = sceneOp <= 0 ? 'none' : 'block';
+  // subtle phone entrance
+  var phoneIn = easeOut(fade(t, 19, 20.4));
+  document.getElementById('phone').style.transform = 'translateY(' + (40*(1-phoneIn)) + 'px)';
+
+  if (sceneOp > 0){
+    // layout
+    var L = layoutAt(t);
+    var scr = scrollAt(t);
+    // hide all first
+    items.forEach(function(it){
+      it.el.style.display = 'none';
+    });
+    L.rows.forEach(function(r){
+      var it = r.it, el = it.el;
+      var age = t - it.appear;
+      var op, ty = 0, scale = 1;
+      if (it.kind === 'out'){
+        var p = easeOut(clamp01(age/0.28));
+        op = p; scale = 0.6 + 0.4*p; ty = 10*(1-p);
+      } else if (it.kind === 'typing'){
+        op = clamp01(age/0.2);
+        if (it.remove) op *= clamp01((it.remove - t)/0.15);
+        scale = 0.7 + 0.3*easeOut(clamp01(age/0.22));
+      } else {
+        var p2 = easeOut(clamp01(age/0.32));
+        op = p2; ty = 12*(1-p2);
+      }
+      el.style.display = 'block';
+      el.style.top = (r.y - scr + ty) + 'px';
+      el.style.opacity = op;
+      el.style.transformOrigin = it.kind === 'out' ? '100% 100%' : '0% 100%';
+      el.style.transform = scale !== 1 ? 'scale(' + scale + ')' : 'none';
+      // delivered label: only on latest visible outgoing
+      if (it.kind === 'out'){
+        var d = el.querySelector('.delivered');
+        var isLatest = true;
+        items.forEach(function(o){
+          if (o.kind==='out' && o.appear > it.appear && t >= o.appear) isLatest = false;
+        });
+        var showD = isLatest && age > 0.9;
+        d.style.visibility = showD ? 'visible' : 'hidden';
+        d.style.opacity = showD ? clamp01((age-0.9)/0.3) : 0;
+      }
+      if (it.kind === 'typing'){
+        var dots = el.querySelectorAll('.tdot');
+        for (var di=0; di<3; di++){
+          var ph = (t*1.6 + di*0.22) % 1;
+          var bounce = Math.sin(ph*Math.PI);
+          dots[di].style.transform = 'translateY(' + (-4*bounce) + 'px)';
+          dots[di].style.opacity = 0.5 + 0.5*bounce;
+        }
+      }
+    });
+    chatEl.style.height = Math.max(L.total, VIEW_H) + 'px';
+    tsl.style.transform = 'translateY(' + (-scr) + 'px)';
+
+    // caption
+    var cap = '';
+    for (var ci=0; ci<captions.length; ci++){
+      if (t >= captions[ci].start) cap = captions[ci].text;
+    }
+    if (beatcapEl.textContent !== cap) beatcapEl.textContent = cap;
+    // fade caption in near beat start
+    var capAge = 99;
+    for (var ci2=0; ci2<captions.length; ci2++){
+      if (t >= captions[ci2].start && (ci2+1>=captions.length || t < captions[ci2+1].start)) capAge = t - captions[ci2].start;
+    }
+    beatcapEl.style.opacity = t < 20.5 ? fade(t,19.4,20.4) : clamp01(capAge/0.6);
+    document.getElementById('paneltitle').style.opacity = beatcapEl.style.opacity;
+
+    // chips
+    beatChips.forEach(function(c){
+      // chips belong to current beat window: find beat start of chip and whether we're past it
+      var inBeat = t >= c.beat && t >= c.at - 0.01;
+      // reset chips at each new beat start: only show chips of beats whose start is the latest passed
+      var latestBeat = 0;
+      captions.forEach(function(cp){ if (t >= cp.start) latestBeat = cp.start; });
+      var show = inBeat && c.beat === latestBeat;
+      if (!show){ c.el.style.display='none'; return; }
+      var age = t - c.at;
+      if (age < 0){ c.el.style.display='none'; return; }
+      c.el.style.display = 'flex';
+      var p = easeOut(clamp01(age/0.35));
+      c.el.style.opacity = p;
+      c.el.style.transform = 'translateX(' + (24*(1-p)) + 'px)';
+      var done = t >= c.done;
+      c.el.querySelector('.spin').style.display = done ? 'none' : 'block';
+      c.el.querySelector('.status').style.display = done ? 'block' : 'none';
+      if (!done){
+        var rot = ((t - c.at) * 300) % 360;
+        c.el.querySelector('.spin').style.transform = 'rotate(' + rot + 'deg)';
+      }
+    });
+  }
+};
+
+// URL param preview
+(function(){
+  var m = /[?&]t=([0-9.]+)/.exec(location.search);
+  if (m) window.renderAt(parseFloat(m[1]));
+  else window.renderAt(0);
+})();
+</script>
+</body>
+</html>
