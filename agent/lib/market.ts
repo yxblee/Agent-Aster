@@ -10,38 +10,62 @@ export type Quote = {
   changePercent: number | null;
   currency?: string;
   asOf?: string;
-  source: "yahoo" | "stooq";
+  source: "yahoo" | "nasdaq" | "coinbase";
+  proxy?: string;
+  changeLabel?: string;
 };
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const QUOTE_TTL_MS = 5 * 60_000;
+const YAHOO_COOLDOWN_MS = 10 * 60_000;
+const quoteCache = new Map<string, { quote: Quote; expires: number }>();
+let yahooCooldownUntil = 0;
+
+class HttpError extends Error {
+  constructor(public status: number, host: string) {
+    super(`HTTP ${status} from ${host}`);
+  }
+}
 
 async function fetchText(url: string, timeoutMs = 8000): Promise<string> {
   const response = await fetch(url, {
     headers: { "user-agent": UA, accept: "*/*" },
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status} from ${new URL(url).host}`);
+  if (!response.ok) throw new HttpError(response.status, new URL(url).host);
   return response.text();
 }
 
-function stooqSymbol(symbol: string): string {
-  const upper = symbol.toUpperCase();
-  const map: Record<string, string> = {
-    "^GSPC": "^spx",
-    "^IXIC": "^ndq",
-    "^DJI": "^dji",
-    "^RUT": "^rut",
-    "^VIX": "^vix",
-    "^TNX": "10usy.b",
-    "DX-Y.NYB": "dx.f",
-    "GC=F": "xauusd",
-    "CL=F": "cl.f",
-  };
-  return map[upper] ?? symbol.toLowerCase();
+function parseMoney(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value !== "string") return Number.NaN;
+  return Number(value.replace(/[$,%\s]/g, "").replace(/,/g, ""));
+}
+
+function cached(symbol: string): Quote | null {
+  const entry = quoteCache.get(symbol);
+  if (!entry) return null;
+  if (entry.expires <= Date.now()) {
+    quoteCache.delete(symbol);
+    return null;
+  }
+  return entry.quote;
+}
+
+function cache(quote: Quote): Quote {
+  quoteCache.set(quote.symbol, { quote, expires: Date.now() + QUOTE_TTL_MS });
+  return quote;
 }
 
 async function yahooQuote(symbol: string): Promise<Quote> {
-  const text = await fetchText(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5d&interval=1d`);
+  if (Date.now() < yahooCooldownUntil) throw new Error(`Yahoo cooling down after HTTP 429 until ${new Date(yahooCooldownUntil).toISOString()}`);
+  let text: string;
+  try {
+    text = await fetchText(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5d&interval=1d`);
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 429) yahooCooldownUntil = Date.now() + YAHOO_COOLDOWN_MS;
+    throw error;
+  }
   const payload = JSON.parse(text);
   const result = payload.chart?.result?.[0];
   const meta = result?.meta;
@@ -61,45 +85,109 @@ async function yahooQuote(symbol: string): Promise<Quote> {
   };
 }
 
-async function stooqQuote(symbol: string): Promise<Quote> {
-  const mapped = stooqSymbol(symbol);
-  const text = await fetchText(`https://stooq.com/q/l/?s=${encodeURIComponent(mapped)}&f=sd2t2ohlcv&h&e=csv`);
-  const [header, line] = text.trim().split(/\r?\n/);
-  if (!header || !line || line.includes("N/D")) throw new Error(`No Stooq quote for ${symbol}`);
-  const columns = line.split(",");
-  const price = Number(columns[6]);
-  const open = Number(columns[3]);
-  if (!Number.isFinite(price) || price === 0) throw new Error(`No Stooq price for ${symbol}`);
-  const change = Number.isFinite(open) && open ? price - open : null;
+function nasdaqCandidate(symbol: string): { symbol: string; assetClasses: string[]; proxy?: string } | null {
+  const upper = symbol.toUpperCase();
+  if (upper === "^IXIC") return { symbol: "COMP", assetClasses: ["index"] };
+  if (upper === "^GSPC") return { symbol: "SPY", assetClasses: ["etf"], proxy: "SPY" };
+  if (upper === "^DJI") return { symbol: "DIA", assetClasses: ["etf"], proxy: "DIA" };
+  if (upper === "^RUT") return { symbol: "IWM", assetClasses: ["etf"], proxy: "IWM" };
+  if (/^[A-Z][A-Z0-9.-]{0,9}$/.test(upper) && !upper.includes("=") && !upper.startsWith("^") && !upper.endsWith("-USD")) {
+    return { symbol: upper, assetClasses: ["stocks", "etf"] };
+  }
+  return null;
+}
+
+async function nasdaqQuote(symbol: string): Promise<Quote> {
+  const candidate = nasdaqCandidate(symbol);
+  if (!candidate) throw new Error(`No Nasdaq fallback for ${symbol}`);
+  let data: any = null;
+  let lastError: unknown = null;
+  for (const assetclass of candidate.assetClasses) {
+    try {
+      const text = await fetchText(`https://api.nasdaq.com/api/quote/${encodeURIComponent(candidate.symbol)}/info?assetclass=${assetclass}`);
+      data = JSON.parse(text)?.data;
+      if (data?.primaryData) break;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  const primary = data?.primaryData;
+  const price = parseMoney(primary?.lastSalePrice);
+  if (!primary || !Number.isFinite(price) || !price) throw lastError instanceof Error ? lastError : new Error(`No Nasdaq quote for ${symbol}`);
+  const change = parseMoney(primary?.netChange);
+  const changePercent = parseMoney(primary?.percentageChange);
   return {
     symbol,
     price,
-    change,
-    changePercent: change !== null && open ? (change / open) * 100 : null,
-    asOf: columns[1] && columns[2] ? new Date(`${columns[1]}T${columns[2]}Z`).toISOString() : undefined,
-    source: "stooq",
+    change: Number.isFinite(change) ? change : null,
+    changePercent: Number.isFinite(changePercent) ? changePercent : null,
+    currency: "USD",
+    asOf: primary?.lastTradeTimestamp ? new Date(primary.lastTradeTimestamp).toISOString() : undefined,
+    source: "nasdaq",
+    ...(candidate.proxy ? { proxy: candidate.proxy } : {}),
   };
 }
 
-export async function quote(symbol: string): Promise<Quote> {
+async function coinbaseQuote(symbol: string): Promise<Quote> {
+  const match = /^([A-Z0-9]+)-USD$/i.exec(symbol);
+  if (!match) throw new Error(`No Coinbase fallback for ${symbol}`);
+  const product = `${match[1].toUpperCase()}-USD`;
+  const text = await fetchText(`https://api.exchange.coinbase.com/products/${encodeURIComponent(product)}/stats`);
+  const data = JSON.parse(text);
+  const last = num(data?.last);
+  const open = num(data?.open);
+  if (!last) throw new Error(`No Coinbase quote for ${symbol}`);
+  return {
+    symbol,
+    price: last,
+    change: open ? last - open : null,
+    changePercent: open ? ((last - open) / open) * 100 : null,
+    currency: "USD",
+    asOf: new Date().toISOString(),
+    source: "coinbase",
+    changeLabel: "24h",
+  };
+}
+
+function fallbackQuote(symbol: string): Promise<Quote> {
+  if (/^[A-Z0-9]+-USD$/i.test(symbol)) return coinbaseQuote(symbol);
+  return nasdaqQuote(symbol);
+}
+
+export async function quote(symbolInput: string): Promise<Quote> {
+  const symbol = symbolInput.trim().toUpperCase();
+  const hit = cached(symbol);
+  if (hit) return hit;
   try {
-    return await yahooQuote(symbol);
-  } catch {
-    return stooqQuote(symbol);
+    return cache(await yahooQuote(symbol));
+  } catch (yahooError) {
+    try {
+      return cache(await fallbackQuote(symbol));
+    } catch (fallbackError) {
+      if (yahooError instanceof Error && fallbackError instanceof Error) {
+        throw new Error(`${yahooError.message}; fallback: ${fallbackError.message}`);
+      }
+      throw fallbackError;
+    }
   }
 }
 
 export async function quotes(symbols: string[]): Promise<Record<string, Quote | { error: string }>> {
-  const entries = await Promise.all(
-    [...new Set(symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))].map(async (symbol) => {
+  const unique = [...new Set(symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))];
+  const result: Record<string, Quote | { error: string }> = {};
+  let index = 0;
+  async function worker() {
+    while (index < unique.length) {
+      const symbol = unique[index++];
       try {
-        return [symbol, await quote(symbol)] as const;
+        result[symbol] = await quote(symbol);
       } catch (error) {
-        return [symbol, { error: error instanceof Error ? error.message : String(error) }] as const;
+        result[symbol] = { error: error instanceof Error ? error.message : String(error) };
       }
-    }),
-  );
-  return Object.fromEntries(entries);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, unique.length) }, worker));
+  return result;
 }
 
 export async function refreshMarketSnapshot(symbols = SNAPSHOT_SYMBOLS) {
@@ -108,7 +196,7 @@ export async function refreshMarketSnapshot(symbols = SNAPSHOT_SYMBOLS) {
     quotes: await quotes(symbols),
   };
   const sql = await db();
-  await sql.unsafe("insert into market_snapshots(data) values ($1::jsonb)", [JSON.stringify(data)]);
+  await sql.unsafe("insert into market_snapshots(data) values ($1::jsonb)", [data]);
   return data;
 }
 
