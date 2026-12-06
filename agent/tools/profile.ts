@@ -32,7 +32,7 @@ export default defineTool({
         `insert into profile(tenant, data) values ($1, $2::jsonb)
          on conflict(tenant) do update set data = profile.data || $2::jsonb
          returning data`,
-        [tenant, JSON.stringify(input.data)],
+        [tenant, input.data],
       );
       return clean({ profile: parseJsonValue(rows[0]?.data) ?? {} });
     }

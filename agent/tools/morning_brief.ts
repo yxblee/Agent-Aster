@@ -18,14 +18,14 @@ async function safe<T>(fn: () => Promise<T>): Promise<T | { error: string }> {
 
 export default defineTool({
   description: "Compose the morning brief as JSON: weather, tasks, reminders, important dates, catch-ups, markets, triggered watches, pending approvals, and connection status.",
-  inputSchema: z.object({ date: z.string().describe("YYYY-MM-DD").optional(), mark_delivered: z.boolean().default(false) }),
+  inputSchema: z.object({ mark_delivered: z.boolean().default(false) }),
   async execute(input, ctx) {
     const tenant = tenantFromCtx(ctx);
     const sql = await db();
     const profileRows = await sql.unsafe("select data from profile where tenant=$1", [tenant]);
     const profile = parseJsonValue(profileRows[0]?.data) ?? {};
     const timezone = timezoneFromProfile(profile);
-    const day = input.date ?? dateKeyInZone(new Date(), timezone);
+    const day = dateKeyInZone(new Date(), timezone);
     const [tasks, dueReminders, upcoming, catchups, triggeredWatches, approvals, market, weather, watchlistRows, budgetRows, goals, cashflow, birthdayRows] = await Promise.all([
       sql.unsafe("select * from notes where tenant=$1 and kind='task' and status='open' order by priority desc nulls last, due_at asc nulls last limit 3", [tenant]),
       sql.unsafe("select * from reminders where tenant=$1 and status='pending' and (due_at at time zone $2)::date <= $3::date order by due_at asc limit 10", [tenant, timezone, day]),

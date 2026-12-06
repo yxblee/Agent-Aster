@@ -28,13 +28,13 @@ export default defineTool({
       [tenant, input.query, pattern, input.limit],
     ).then((rows) => rows.map((row) => ({ ...row, source: "notes" }))));
     if (wanted.has("contacts")) searches.push(sql.unsafe(
-      `select id, name as kind, concat_ws(' — ', name, company, notes) as snippet, coalesce(last_contacted_at, now()) as date, 0.5 as rank
+      `select id, name as kind, how_met, concat_ws(' — ', name, company, notes) as snippet, coalesce(last_contacted_at, now()) as date, 0.5 as rank
        from contacts where tenant=$1 and (name ilike $2 or company ilike $2 or notes ilike $2 or how_met ilike $2 or array_to_string(emails, ' ') ilike $2)
        limit $3`,
       [tenant, pattern, input.limit],
     ).then((rows) => rows.map((row) => ({ ...row, source: "contacts" }))));
     if (wanted.has("interactions")) searches.push(sql.unsafe(
-      `select i.id, i.kind, concat_ws(' — ', c.name, i.summary) as snippet, i.occurred_at as date, 0.5 as rank
+      `select i.id, i.contact_id, c.name as contact_name, i.kind, concat_ws(' — ', c.name, i.summary) as snippet, i.occurred_at as date, 0.5 as rank
        from interactions i join contacts c on c.id=i.contact_id and c.tenant=i.tenant
        where i.tenant=$1 and (i.summary ilike $2 or c.name ilike $2) order by i.occurred_at desc limit $3`,
       [tenant, pattern, input.limit],

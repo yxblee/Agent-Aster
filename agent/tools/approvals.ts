@@ -39,7 +39,7 @@ export default defineTool({
     if (input.action === "propose") {
       const rows = await sql.unsafe(
         "insert into actions(tenant,kind,summary,payload) values ($1,$2,$3,$4::jsonb) returning *",
-        [tenant, input.kind, input.summary, JSON.stringify(input.payload)],
+        [tenant, input.kind, input.summary, input.payload],
       );
       return clean({
         approval: rows[0],
@@ -62,11 +62,11 @@ export default defineTool({
     try {
       const result = await executeAction(sql, tenant, current[0].kind, parseJsonValue(current[0].payload));
       const status = result.executed ? "executed" : "approved";
-      const rows = await sql.unsafe("update actions set status=$3, result=$4::jsonb where tenant=$1 and id=$2 returning *", [tenant, input.id, status, JSON.stringify(result)]);
+      const rows = await sql.unsafe("update actions set status=$3, result=$4::jsonb where tenant=$1 and id=$2 returning *", [tenant, input.id, status, result]);
       return clean({ approval: rows[0], result });
     } catch (error) {
       const result = { executed: false, error: error instanceof Error ? error.message : String(error) };
-      const rows = await sql.unsafe("update actions set status='failed', result=$3::jsonb where tenant=$1 and id=$2 returning *", [tenant, input.id, JSON.stringify(result)]);
+      const rows = await sql.unsafe("update actions set status='failed', result=$3::jsonb where tenant=$1 and id=$2 returning *", [tenant, input.id, result]);
       return clean({ approval: rows[0], result });
     }
   },
