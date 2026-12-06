@@ -6,14 +6,19 @@ import { clean } from "../lib/tooling";
 
 const accountType = z.enum(["checking", "savings", "credit", "brokerage", "retirement", "cash", "loan", "other"]);
 const transactionInput = z.object({
-  occurred_on: z.string(),
-  amount: z.number(),
+  occurred_on: z.string().describe("YYYY-MM-DD"),
+  amount: z.number().describe("negative = money out (spending), positive = money in (income/refund)"),
   currency: z.string().default("USD"),
   merchant: z.string().optional(),
   category: z.string().optional(),
   account_id: z.string().optional(),
   note: z.string().optional(),
 });
+
+function normalizeCategory(value: unknown): string | null {
+  const category = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return category || null;
+}
 
 async function checkAccount(sql: any, tenant: string, accountId?: string | null) {
   if (!accountId) return;
@@ -25,11 +30,11 @@ export default defineTool({
   description: "Write personal finance data: transactions, accounts, budgets, savings goals, holdings, and watchlist symbols.",
   inputSchema: z.discriminatedUnion("action", [
     z.object({ action: z.literal("add_transactions"), transactions: z.array(transactionInput).min(1).max(100) }),
-    z.object({ action: z.literal("update_transaction"), id: z.string(), occurred_on: z.string().optional(), amount: z.number().optional(), currency: z.string().optional(), merchant: z.string().optional(), category: z.string().optional(), account_id: z.string().nullable().optional(), note: z.string().optional() }),
+    z.object({ action: z.literal("update_transaction"), id: z.string(), occurred_on: z.string().describe("YYYY-MM-DD").optional(), amount: z.number().describe("negative = money out (spending), positive = money in (income/refund)").optional(), currency: z.string().optional(), merchant: z.string().optional(), category: z.string().optional(), account_id: z.string().nullable().optional(), note: z.string().optional() }),
     z.object({ action: z.literal("delete_transaction"), id: z.string() }),
-    z.object({ action: z.literal("upsert_account"), id: z.string().optional(), name: z.string(), type: accountType, institution: z.string().optional(), balance: z.number(), currency: z.string().default("USD") }),
+    z.object({ action: z.literal("upsert_account"), id: z.string().optional(), name: z.string(), type: accountType, institution: z.string().optional(), balance: z.number().describe("for credit/loan: amount owed as a positive number"), currency: z.string().default("USD") }),
     z.object({ action: z.literal("set_budget"), category: z.string(), monthly_limit: z.number() }),
-    z.object({ action: z.literal("upsert_goal"), id: z.string().optional(), name: z.string(), target: z.number(), current: z.number().default(0), due_on: z.string().optional() }),
+    z.object({ action: z.literal("upsert_goal"), id: z.string().optional(), name: z.string(), target: z.number(), current: z.number().default(0), due_on: z.string().describe("YYYY-MM-DD").optional() }),
     z.object({ action: z.literal("upsert_holding"), id: z.string().optional(), account_id: z.string().optional(), symbol: z.string(), quantity: z.number(), cost_basis_per_unit: z.number(), currency: z.string().default("USD") }),
     z.object({ action: z.literal("delete_holding"), id: z.string() }),
     z.object({ action: z.literal("watchlist_add"), symbol: z.string() }),
@@ -45,7 +50,7 @@ export default defineTool({
         const rows = await sql.unsafe(
           `insert into transactions(tenant, occurred_on, amount, currency, merchant, category, account_id, note)
            values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
-          [tenant, transaction.occurred_on, transaction.amount, transaction.currency, transaction.merchant ?? null, transaction.category ?? null, transaction.account_id ?? null, transaction.note ?? null],
+          [tenant, transaction.occurred_on, transaction.amount, transaction.currency, transaction.merchant ?? null, normalizeCategory(transaction.category), transaction.account_id ?? null, transaction.note ?? null],
         );
         inserted.push(rows[0]);
       }
@@ -60,7 +65,7 @@ export default defineTool({
       const rows = await sql.unsafe(
         `update transactions set occurred_on=$3,amount=$4,currency=$5,merchant=$6,category=$7,account_id=$8,note=$9
          where tenant=$1 and id=$2 returning *`,
-        [tenant, input.id, row.occurred_on instanceof Date ? row.occurred_on.toISOString().slice(0, 10) : row.occurred_on, row.amount, row.currency, row.merchant, row.category, row.account_id, row.note],
+        [tenant, input.id, row.occurred_on instanceof Date ? row.occurred_on.toISOString().slice(0, 10) : row.occurred_on, row.amount, row.currency, row.merchant, normalizeCategory(row.category), row.account_id, row.note],
       );
       return clean({ transaction: rows[0] });
     }
@@ -77,10 +82,12 @@ export default defineTool({
       return clean({ account: rows[0] });
     }
     if (input.action === "set_budget") {
+      const category = normalizeCategory(input.category);
+      if (!category) throw new Error("Budget category is required");
       const rows = await sql.unsafe(
         `insert into budgets(tenant, category, monthly_limit) values ($1,$2,$3)
          on conflict(tenant,category) do update set monthly_limit=$3 returning *`,
-        [tenant, input.category, input.monthly_limit],
+        [tenant, category, input.monthly_limit],
       );
       return clean({ budget: rows[0] });
     }

@@ -1,18 +1,8 @@
 import { defineMemory, defineMemoryProvider } from "eve/memory";
 import { db } from "../lib/db/index";
 import { resolveTenant } from "../lib/tenant";
-import { dateKeyInZone, ownerTimezone, zonedNow } from "../lib/time";
+import { dateKeyInZone, nextOccurrence, timezoneFromProfile, zonedNow } from "../lib/time";
 
-function nextBirthday(dateValue: unknown, now: Date): Date | null {
-  if (!dateValue) return null;
-  const date = new Date(String(dateValue));
-  if (Number.isNaN(date.getTime())) return null;
-  const next = new Date(Date.UTC(now.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  if (next < new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))) {
-    next.setUTCFullYear(next.getUTCFullYear() + 1);
-  }
-  return next;
-}
 
 export default defineMemory({
   description: "Proactive agenda briefing: profile, due reminders, important dates, catch-ups, triggered watches, and pending approvals.",
@@ -24,7 +14,7 @@ export default defineMemory({
         const sql = await db();
         const profileRows = await sql.unsafe("select data from profile where tenant=$1", [tenant]);
         const profile = profileRows[0]?.data ?? {};
-        const timezone = profile.timezone ?? ownerTimezone();
+        const timezone = timezoneFromProfile(profile);
         const now = new Date();
         const today = dateKeyInZone(now, timezone);
         const [reminders, birthdayContacts, catchups, watches, approvals, briefRows, importantRows] = await Promise.all([
@@ -50,10 +40,10 @@ export default defineMemory({
             [tenant],
           ),
         ]);
-        const weekAhead = new Date(now.getTime() + 7 * 86_400_000);
+        const weekAheadKey = dateKeyInZone(new Date(now.getTime() + 7 * 86_400_000), timezone);
         const birthdays = birthdayContacts
-          .map((contact) => ({ ...contact, next_occurrence: nextBirthday(contact.birthday, now)?.toISOString().slice(0, 10) }))
-          .filter((contact) => contact.next_occurrence && new Date(`${contact.next_occurrence}T00:00:00Z`) <= weekAhead)
+          .map((contact) => ({ ...contact, next_occurrence: nextOccurrence(contact.birthday, timezone) }))
+          .filter((contact) => contact.next_occurrence && contact.next_occurrence <= weekAheadKey)
           .slice(0, 8);
         const reminderItems = reminders.map((reminder) => ({
           id: reminder.id,

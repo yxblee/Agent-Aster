@@ -2,6 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { db } from "../lib/db/index";
 import { tenantFromCtx } from "../lib/tenant";
+import { timezoneFromProfile, toUtcIso } from "../lib/time";
 import { clean } from "../lib/tooling";
 
 const writable = {
@@ -13,15 +14,15 @@ const writable = {
   how_met: z.string().optional(),
   notes: z.string().optional(),
   tags: z.array(z.string()).optional(),
-  birthday: z.string().nullable().optional(),
-  last_contacted_at: z.string().nullable().optional(),
+  birthday: z.string().describe("YYYY-MM-DD").nullable().optional(),
+  last_contacted_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local").nullable().optional(),
   contact_every_days: z.number().int().nullable().optional(),
 };
 
 export default defineTool({
   description: "Manage CRM contacts. Add, update, get with recent interactions and upcoming reminders, delete, or list; due_for_catchup finds contacts whose cadence elapsed.",
   inputSchema: z.discriminatedUnion("action", [
-    z.object({ action: z.literal("add"), name: z.string(), emails: z.array(z.string()).optional(), phones: z.array(z.string()).optional(), company: z.string().optional(), title: z.string().optional(), how_met: z.string().optional(), notes: z.string().optional(), tags: z.array(z.string()).optional(), birthday: z.string().optional(), contact_every_days: z.number().int().optional() }),
+    z.object({ action: z.literal("add"), name: z.string(), emails: z.array(z.string()).optional(), phones: z.array(z.string()).optional(), company: z.string().optional(), title: z.string().optional(), how_met: z.string().optional(), notes: z.string().optional(), tags: z.array(z.string()).optional(), birthday: z.string().describe("YYYY-MM-DD").optional(), last_contacted_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local").optional(), contact_every_days: z.number().int().optional() }),
     z.object({ action: z.literal("update"), id: z.string(), ...writable }),
     z.object({ action: z.literal("get"), id: z.string() }),
     z.object({ action: z.literal("delete"), id: z.string() }),
@@ -30,11 +31,13 @@ export default defineTool({
   async execute(input, ctx) {
     const tenant = tenantFromCtx(ctx);
     const sql = await db();
+    const profileRows = await sql.unsafe("select data from profile where tenant=$1", [tenant]);
+    const timezone = timezoneFromProfile(profileRows[0]?.data);
     if (input.action === "add") {
       const rows = await sql.unsafe(
-        `insert into contacts(tenant,name,emails,phones,company,title,how_met,notes,tags,birthday,contact_every_days)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning *`,
-        [tenant, input.name, input.emails ?? [], input.phones ?? [], input.company ?? null, input.title ?? null, input.how_met ?? null, input.notes ?? null, input.tags ?? [], input.birthday ?? null, input.contact_every_days ?? null],
+        `insert into contacts(tenant,name,emails,phones,company,title,how_met,notes,tags,birthday,last_contacted_at,contact_every_days)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
+        [tenant, input.name, input.emails ?? [], input.phones ?? [], input.company ?? null, input.title ?? null, input.how_met ?? null, input.notes ?? null, input.tags ?? [], input.birthday ?? null, input.last_contacted_at ? toUtcIso(input.last_contacted_at, timezone) : null, input.contact_every_days ?? null],
       );
       return clean({ contact: rows[0] });
     }
@@ -42,6 +45,7 @@ export default defineTool({
       const current = await sql.unsafe("select * from contacts where tenant=$1 and id=$2", [tenant, input.id]);
       if (!current[0]) throw new Error("Contact not found");
       const patch = Object.fromEntries(Object.entries(input).filter(([key, value]) => !["action", "id"].includes(key) && value !== undefined));
+      if (typeof patch.last_contacted_at === "string") patch.last_contacted_at = toUtcIso(patch.last_contacted_at, timezone);
       const row = { ...current[0], ...patch };
       const rows = await sql.unsafe(
         `update contacts set name=$3,emails=$4,phones=$5,company=$6,title=$7,how_met=$8,notes=$9,tags=$10,birthday=$11,last_contacted_at=$12,contact_every_days=$13

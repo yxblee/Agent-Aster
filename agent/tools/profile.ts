@@ -8,7 +8,14 @@ export default defineTool({
   description: "Get or update the caller's profile: name, timezone, home city, base currency, brief preferences, and free-form preferences.",
   inputSchema: z.discriminatedUnion("action", [
     z.object({ action: z.literal("get") }),
-    z.object({ action: z.literal("update"), data: z.record(z.string(), z.any()) }),
+    z.object({ action: z.literal("update"), data: z.looseObject({
+      name: z.string().optional(),
+      timezone: z.string().optional(),
+      home_city: z.string().optional(),
+      base_currency: z.string().optional(),
+      brief_preferences: z.looseObject({}).optional(),
+      preferences: z.looseObject({}).optional(),
+    }) }),
   ]),
   async execute(input, ctx) {
     const tenant = tenantFromCtx(ctx);

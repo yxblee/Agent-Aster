@@ -2,7 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { db } from "../lib/db/index";
 import { tenantFromCtx } from "../lib/tenant";
-import { addRecurrence } from "../lib/time";
+import { addRecurrence, timezoneFromProfile, toUtcIso } from "../lib/time";
 import { clean } from "../lib/tooling";
 
 const kind = z.enum(["reminder", "follow_up", "renewal", "bill", "deadline", "important_date"]);
@@ -11,7 +11,7 @@ const writable = {
   kind: kind.optional(),
   title: z.string().optional(),
   details: z.string().nullable().optional(),
-  due_at: z.string().optional(),
+  due_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local").optional(),
   lead_days: z.number().int().min(0).optional(),
   recurrence: recurrence.optional(),
   contact_id: z.string().nullable().optional(),
@@ -28,7 +28,7 @@ async function checkContact(sql: any, tenant: string, contactId?: string | null)
 export default defineTool({
   description: "Manage reminders, follow-ups, bills, renewals, deadlines, and important dates. Supports lead days, conditions, recurrence, snooze, and completion.",
   inputSchema: z.discriminatedUnion("action", [
-    z.object({ action: z.literal("add"), kind, title: z.string(), details: z.string().optional(), due_at: z.string(), lead_days: z.number().int().min(0).default(0), recurrence: recurrence.default("none"), contact_id: z.string().optional(), amount: z.number().optional(), condition: z.string().optional() }),
+    z.object({ action: z.literal("add"), kind, title: z.string(), details: z.string().optional(), due_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local"), lead_days: z.number().int().min(0).default(0), recurrence: recurrence.default("none"), contact_id: z.string().optional(), amount: z.number().optional(), condition: z.string().optional() }),
     z.object({ action: z.literal("update"), id: z.string(), ...writable }),
     z.object({ action: z.literal("complete"), id: z.string() }),
     z.object({ action: z.literal("snooze"), id: z.string(), minutes: z.number().int().min(1).default(1440) }),
@@ -38,12 +38,14 @@ export default defineTool({
   async execute(input, ctx) {
     const tenant = tenantFromCtx(ctx);
     const sql = await db();
+    const profileRows = await sql.unsafe("select data from profile where tenant=$1", [tenant]);
+    const timezone = timezoneFromProfile(profileRows[0]?.data);
     if (input.action === "add") {
       await checkContact(sql, tenant, input.contact_id);
       const rows = await sql.unsafe(
         `insert into reminders(tenant,kind,title,details,due_at,lead_days,recurrence,contact_id,amount,condition)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *`,
-        [tenant, input.kind, input.title, input.details ?? null, input.due_at, input.lead_days, input.recurrence, input.contact_id ?? null, input.amount ?? null, input.condition ?? null],
+        [tenant, input.kind, input.title, input.details ?? null, toUtcIso(input.due_at, timezone), input.lead_days, input.recurrence, input.contact_id ?? null, input.amount ?? null, input.condition ?? null],
       );
       return clean({ reminder: rows[0] });
     }
@@ -51,6 +53,7 @@ export default defineTool({
       const current = await sql.unsafe("select * from reminders where tenant=$1 and id=$2", [tenant, input.id]);
       if (!current[0]) throw new Error("Reminder not found");
       const patch = Object.fromEntries(Object.entries(input).filter(([key, value]) => !["action", "id"].includes(key) && value !== undefined));
+      if (typeof patch.due_at === "string") patch.due_at = toUtcIso(patch.due_at, timezone);
       const row = { ...current[0], ...patch };
       await checkContact(sql, tenant, row.contact_id);
       const rows = await sql.unsafe(

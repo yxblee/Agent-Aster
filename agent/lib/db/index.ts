@@ -23,7 +23,7 @@ create table if not exists notes (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   search_text tsvector generated always as (
-    to_tsvector('english', coalesce(title,'') || ' ' || coalesce(body,'') || ' ' || coalesce(url,'') || ' ' || coalesce(array_to_string(tags,' '),''))
+    to_tsvector('english', coalesce(title,'') || ' ' || coalesce(body,'') || ' ' || coalesce(url,''))
   ) stored
 );
 create index if not exists notes_tenant_idx on notes(tenant);
