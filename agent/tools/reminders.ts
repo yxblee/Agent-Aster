@@ -12,10 +12,10 @@ const writable = {
   title: z.string().optional(),
   details: z.string().nullable().optional(),
   due_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local").optional(),
-  lead_days: z.number().int().min(0).optional(),
+  lead_days: z.coerce.number().int().min(0).optional(),
   recurrence: recurrence.optional(),
   contact_id: z.string().nullable().optional(),
-  amount: z.number().nullable().optional(),
+  amount: z.coerce.number().nullable().optional(),
   condition: z.string().nullable().optional(),
 };
 
@@ -28,12 +28,12 @@ async function checkContact(sql: any, tenant: string, contactId?: string | null)
 export default defineTool({
   description: "Manage reminders, follow-ups, bills, renewals, deadlines, and important dates. Supports lead days, conditions, recurrence, snooze, and completion.",
   inputSchema: z.discriminatedUnion("action", [
-    z.object({ action: z.literal("add"), kind, title: z.string(), details: z.string().optional(), due_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local"), lead_days: z.number().int().min(0).default(0), recurrence: recurrence.default("none"), contact_id: z.string().optional(), amount: z.number().optional(), condition: z.string().optional() }),
+    z.object({ action: z.literal("add"), kind, title: z.string(), details: z.string().optional(), due_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local"), lead_days: z.coerce.number().int().min(0).default(0), recurrence: recurrence.default("none"), contact_id: z.string().optional(), amount: z.coerce.number().optional(), condition: z.string().optional() }),
     z.object({ action: z.literal("update"), id: z.string(), ...writable }),
     z.object({ action: z.literal("complete"), id: z.string() }),
-    z.object({ action: z.literal("snooze"), id: z.string(), minutes: z.number().int().min(1).default(1440) }),
+    z.object({ action: z.literal("snooze"), id: z.string(), minutes: z.coerce.number().int().min(1).default(1440) }),
     z.object({ action: z.literal("cancel"), id: z.string() }),
-    z.object({ action: z.literal("list"), status: z.enum(["pending", "done", "cancelled"]).optional(), kind: kind.optional(), start: z.string().optional(), end: z.string().optional(), limit: z.number().int().min(1).max(100).default(50) }),
+    z.object({ action: z.literal("list"), status: z.enum(["pending", "done", "cancelled"]).optional(), kind: kind.optional(), start: z.string().optional(), end: z.string().optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }),
   ]),
   async execute(input, ctx) {
     const tenant = tenantFromCtx(ctx);

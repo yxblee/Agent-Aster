@@ -2,7 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { db } from "../lib/db/index";
 import { tenantFromCtx } from "../lib/tenant";
-import { clean } from "../lib/tooling";
+import { clean, jsonInput } from "../lib/tooling";
 
 const kind = z.enum(["note", "task", "link", "idea", "receipt"]);
 const status = z.enum(["open", "done", "archived"]);
@@ -11,20 +11,20 @@ const fields = {
   title: z.string().optional(),
   body: z.string().optional(),
   url: z.string().optional(),
-  tags: z.array(z.string()).optional(),
+  tags: jsonInput(z.array(z.string())).optional(),
   due_at: z.string().optional(),
-  priority: z.number().int().optional(),
+  priority: z.coerce.number().int().optional(),
   status: status.optional(),
 };
 
 export default defineTool({
   description: "Capture and manage notes, tasks, links, ideas, and receipts.",
   inputSchema: z.discriminatedUnion("action", [
-    z.object({ action: z.literal("add"), kind, title: z.string().optional(), body: z.string().optional(), url: z.string().optional(), tags: z.array(z.string()).optional(), due_at: z.string().optional(), priority: z.number().int().optional() }),
+    z.object({ action: z.literal("add"), kind, title: z.string().optional(), body: z.string().optional(), url: z.string().optional(), tags: jsonInput(z.array(z.string())).optional(), due_at: z.string().optional(), priority: z.coerce.number().int().optional() }),
     z.object({ action: z.literal("update"), id: z.string(), ...fields }),
     z.object({ action: z.literal("complete"), id: z.string() }),
     z.object({ action: z.literal("delete"), id: z.string() }),
-    z.object({ action: z.literal("list"), kind: kind.optional(), status: status.optional(), tag: z.string().optional(), due_before: z.string().optional(), due_after: z.string().optional(), limit: z.number().int().min(1).max(100).default(50) }),
+    z.object({ action: z.literal("list"), kind: kind.optional(), status: status.optional(), tag: z.string().optional(), due_before: z.string().optional(), due_after: z.string().optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }),
   ]),
   async execute(input, ctx) {
     const tenant = tenantFromCtx(ctx);

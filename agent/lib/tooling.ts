@@ -1,3 +1,20 @@
+import { z } from "zod";
+
+export function parseJsonValue(value: any): any {
+  if (typeof value !== "string") return value;
+  const text = value.trim();
+  if (!text.startsWith("{") && !text.startsWith("[")) return value;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return value;
+  }
+}
+
+export function jsonInput<T extends z.ZodTypeAny>(schema: T) {
+  return z.preprocess(parseJsonValue, schema);
+}
+
 export function clean(value: any): any {
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "bigint") return Number(value);

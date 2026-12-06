@@ -2,12 +2,12 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { db } from "../lib/db/index";
 import { tenantFromCtx } from "../lib/tenant";
-import { clean } from "../lib/tooling";
+import { clean, jsonInput } from "../lib/tooling";
 
 const accountType = z.enum(["checking", "savings", "credit", "brokerage", "retirement", "cash", "loan", "other"]);
 const transactionInput = z.object({
   occurred_on: z.string().describe("YYYY-MM-DD"),
-  amount: z.number().describe("negative = money out (spending), positive = money in (income/refund)"),
+  amount: z.coerce.number().describe("negative = money out (spending), positive = money in (income/refund)"),
   currency: z.string().default("USD"),
   merchant: z.string().optional(),
   category: z.string().optional(),
@@ -29,13 +29,13 @@ async function checkAccount(sql: any, tenant: string, accountId?: string | null)
 export default defineTool({
   description: "Write personal finance data: transactions, accounts, budgets, savings goals, holdings, and watchlist symbols.",
   inputSchema: z.discriminatedUnion("action", [
-    z.object({ action: z.literal("add_transactions"), transactions: z.array(transactionInput).min(1).max(100) }),
-    z.object({ action: z.literal("update_transaction"), id: z.string(), occurred_on: z.string().describe("YYYY-MM-DD").optional(), amount: z.number().describe("negative = money out (spending), positive = money in (income/refund)").optional(), currency: z.string().optional(), merchant: z.string().optional(), category: z.string().optional(), account_id: z.string().nullable().optional(), note: z.string().optional() }),
+    z.object({ action: z.literal("add_transactions"), transactions: jsonInput(z.array(transactionInput).min(1).max(100)) }),
+    z.object({ action: z.literal("update_transaction"), id: z.string(), occurred_on: z.string().describe("YYYY-MM-DD").optional(), amount: z.coerce.number().describe("negative = money out (spending), positive = money in (income/refund)").optional(), currency: z.string().optional(), merchant: z.string().optional(), category: z.string().optional(), account_id: z.string().nullable().optional(), note: z.string().optional() }),
     z.object({ action: z.literal("delete_transaction"), id: z.string() }),
-    z.object({ action: z.literal("upsert_account"), id: z.string().optional(), name: z.string(), type: accountType, institution: z.string().optional(), balance: z.number().describe("for credit/loan: amount owed as a positive number"), currency: z.string().default("USD") }),
-    z.object({ action: z.literal("set_budget"), category: z.string(), monthly_limit: z.number() }),
-    z.object({ action: z.literal("upsert_goal"), id: z.string().optional(), name: z.string(), target: z.number(), current: z.number().default(0), due_on: z.string().describe("YYYY-MM-DD").optional() }),
-    z.object({ action: z.literal("upsert_holding"), id: z.string().optional(), account_id: z.string().optional(), symbol: z.string(), quantity: z.number(), cost_basis_per_unit: z.number(), currency: z.string().default("USD") }),
+    z.object({ action: z.literal("upsert_account"), id: z.string().optional(), name: z.string(), type: accountType, institution: z.string().optional(), balance: z.coerce.number().describe("for credit/loan: amount owed as a positive number"), currency: z.string().default("USD") }),
+    z.object({ action: z.literal("set_budget"), category: z.string(), monthly_limit: z.coerce.number() }),
+    z.object({ action: z.literal("upsert_goal"), id: z.string().optional(), name: z.string(), target: z.coerce.number(), current: z.coerce.number().default(0), due_on: z.string().describe("YYYY-MM-DD").optional() }),
+    z.object({ action: z.literal("upsert_holding"), id: z.string().optional(), account_id: z.string().optional(), symbol: z.string(), quantity: z.coerce.number(), cost_basis_per_unit: z.coerce.number(), currency: z.string().default("USD") }),
     z.object({ action: z.literal("delete_holding"), id: z.string() }),
     z.object({ action: z.literal("watchlist_add"), symbol: z.string() }),
     z.object({ action: z.literal("watchlist_remove"), symbol: z.string() }),

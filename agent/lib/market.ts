@@ -1,4 +1,5 @@
 import { db, num } from "./db/index";
+import { parseJsonValue } from "./tooling";
 
 export const SNAPSHOT_SYMBOLS = ["^GSPC", "^IXIC", "^DJI", "^RUT", "^VIX", "^TNX", "DX-Y.NYB", "GC=F", "CL=F", "BTC-USD", "ETH-USD"];
 
@@ -120,15 +121,16 @@ export async function latestMarketSnapshot(maxAgeMinutes = 30, extraSymbols: str
     try {
       return await refreshMarketSnapshot([...SNAPSHOT_SYMBOLS, ...extraSymbols]);
     } catch (error) {
-      if (row) return row.data;
+      if (row) return parseJsonValue(row.data);
       throw error;
     }
   }
-  const missing = extraSymbols.filter((symbol) => !row.data?.quotes?.[symbol]);
-  if (!missing.length) return row.data;
+  const data = parseJsonValue(row.data);
+  const missing = extraSymbols.filter((symbol) => !data?.quotes?.[symbol]);
+  if (!missing.length) return data;
   return {
-    ...row.data,
-    quotes: { ...(row.data?.quotes ?? {}), ...(await quotes(missing)) },
+    ...data,
+    quotes: { ...(data?.quotes ?? {}), ...(await quotes(missing)) },
   };
 }
 

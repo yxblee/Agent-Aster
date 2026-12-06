@@ -8,7 +8,7 @@ import { clean } from "../lib/tooling";
 export default defineTool({
   description: "Manage price and web-page watches. Price watches trigger above/below thresholds or percent moves; page watches test whether text is present.",
   inputSchema: z.discriminatedUnion("action", [
-    z.object({ action: z.literal("add"), kind: z.enum(["price", "page"]), symbol: z.string().optional(), url: z.string().optional(), condition: z.enum(["above", "below", "change_pct", "contains", "not_contains"]), threshold: z.number().optional(), text: z.string().optional() }),
+    z.object({ action: z.literal("add"), kind: z.enum(["price", "page"]), symbol: z.string().optional(), url: z.string().optional(), condition: z.enum(["above", "below", "change_pct", "contains", "not_contains"]), threshold: z.coerce.number().optional(), text: z.string().optional() }),
     z.object({ action: z.literal("list"), status: z.enum(["active", "triggered", "cancelled"]).optional() }),
     z.object({ action: z.literal("cancel"), id: z.string() }),
     z.object({ action: z.literal("check_now"), id: z.string().optional() }),

@@ -3,6 +3,13 @@ export function ownerTimezone(): string {
 }
 
 export function timezoneFromProfile(profile: any): string {
+  if (typeof profile === "string") {
+    try {
+      profile = JSON.parse(profile);
+    } catch {
+      profile = {};
+    }
+  }
   return typeof profile?.timezone === "string" && profile.timezone ? profile.timezone : ownerTimezone();
 }
 

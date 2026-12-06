@@ -6,7 +6,7 @@ import { latestMarketSnapshot } from "../lib/market";
 import { tenantFromCtx } from "../lib/tenant";
 import { dateKeyInZone, nextOccurrence, timezoneFromProfile } from "../lib/time";
 import { weatherForCity } from "../lib/weather";
-import { clean } from "../lib/tooling";
+import { clean, parseJsonValue } from "../lib/tooling";
 
 async function safe<T>(fn: () => Promise<T>): Promise<T | { error: string }> {
   try {
@@ -23,7 +23,7 @@ export default defineTool({
     const tenant = tenantFromCtx(ctx);
     const sql = await db();
     const profileRows = await sql.unsafe("select data from profile where tenant=$1", [tenant]);
-    const profile = profileRows[0]?.data ?? {};
+    const profile = parseJsonValue(profileRows[0]?.data) ?? {};
     const timezone = timezoneFromProfile(profile);
     const day = input.date ?? dateKeyInZone(new Date(), timezone);
     const [tasks, dueReminders, upcoming, catchups, triggeredWatches, approvals, market, weather, watchlistRows, budgetRows, goals, cashflow, birthdayRows] = await Promise.all([

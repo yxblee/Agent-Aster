@@ -15,7 +15,7 @@ export default defineTool({
       start: z.string().describe("YYYY-MM-DD").optional(),
       end: z.string().describe("YYYY-MM-DD").optional(),
       group_by: z.enum(["category", "merchant", "month", "account"]).default("category"),
-      top: z.number().int().min(1).max(100).default(10),
+      top: z.coerce.number().int().min(1).max(100).default(10),
     }),
     z.object({ action: z.literal("budget_status") }),
     z.object({

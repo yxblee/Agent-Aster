@@ -2,7 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { db } from "../lib/db/index";
 import { tenantFromCtx } from "../lib/tenant";
-import { clean } from "../lib/tooling";
+import { clean, jsonInput, parseJsonValue } from "../lib/tooling";
 
 async function executeAction(sql: any, tenant: string, kind: string, payload: any) {
   if (["send_email", "calendar_event", "external_message"].includes(kind)) {
@@ -29,7 +29,7 @@ async function executeAction(sql: any, tenant: string, kind: string, payload: an
 export default defineTool({
   description: "Propose consequential actions for text-based Y/N approval, resolve approvals, and list pending approvals across channels.",
   inputSchema: z.discriminatedUnion("action", [
-    z.object({ action: z.literal("propose"), kind: z.string(), summary: z.string(), payload: z.record(z.string(), z.any()).default({}) }),
+    z.object({ action: z.literal("propose"), kind: z.string(), summary: z.string(), payload: jsonInput(z.record(z.string(), z.any())).default({}) }),
     z.object({ action: z.literal("resolve"), id: z.string(), decision: z.enum(["approve", "decline"]) }),
     z.object({ action: z.literal("list") }),
   ]),
@@ -60,7 +60,7 @@ export default defineTool({
     }
     await sql.unsafe("update actions set status='approved', resolved_at=now() where tenant=$1 and id=$2", [tenant, input.id]);
     try {
-      const result = await executeAction(sql, tenant, current[0].kind, current[0].payload);
+      const result = await executeAction(sql, tenant, current[0].kind, parseJsonValue(current[0].payload));
       const status = result.executed ? "executed" : "approved";
       const rows = await sql.unsafe("update actions set status=$3, result=$4::jsonb where tenant=$1 and id=$2 returning *", [tenant, input.id, status, JSON.stringify(result)]);
       return clean({ approval: rows[0], result });

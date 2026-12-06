@@ -2,20 +2,20 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { db } from "../lib/db/index";
 import { tenantFromCtx } from "../lib/tenant";
-import { clean } from "../lib/tooling";
+import { clean, jsonInput, parseJsonValue } from "../lib/tooling";
 
 export default defineTool({
   description: "Get or update the caller's profile: name, timezone, home city, base currency, brief preferences, and free-form preferences.",
   inputSchema: z.discriminatedUnion("action", [
     z.object({ action: z.literal("get") }),
-    z.object({ action: z.literal("update"), data: z.looseObject({
+    z.object({ action: z.literal("update"), data: jsonInput(z.looseObject({
       name: z.string().optional(),
       timezone: z.string().optional(),
       home_city: z.string().optional(),
       base_currency: z.string().optional(),
       brief_preferences: z.looseObject({}).optional(),
       preferences: z.looseObject({}).optional(),
-    }) }),
+    })) }),
   ]),
   async execute(input, ctx) {
     const tenant = tenantFromCtx(ctx);
@@ -34,9 +34,9 @@ export default defineTool({
          returning data`,
         [tenant, JSON.stringify(input.data)],
       );
-      return clean({ profile: rows[0]?.data ?? {} });
+      return clean({ profile: parseJsonValue(rows[0]?.data) ?? {} });
     }
     const rows = await sql.unsafe("select data from profile where tenant = $1", [tenant]);
-    return clean({ profile: rows[0]?.data ?? {} });
+    return clean({ profile: parseJsonValue(rows[0]?.data) ?? {} });
   },
 });

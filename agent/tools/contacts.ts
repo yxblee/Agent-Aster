@@ -3,30 +3,30 @@ import { z } from "zod";
 import { db } from "../lib/db/index";
 import { tenantFromCtx } from "../lib/tenant";
 import { timezoneFromProfile, toUtcIso } from "../lib/time";
-import { clean } from "../lib/tooling";
+import { clean, jsonInput } from "../lib/tooling";
 
 const writable = {
   name: z.string().optional(),
-  emails: z.array(z.string()).optional(),
-  phones: z.array(z.string()).optional(),
+  emails: jsonInput(z.array(z.string())).optional(),
+  phones: jsonInput(z.array(z.string())).optional(),
   company: z.string().optional(),
   title: z.string().optional(),
   how_met: z.string().optional(),
   notes: z.string().optional(),
-  tags: z.array(z.string()).optional(),
+  tags: jsonInput(z.array(z.string())).optional(),
   birthday: z.string().describe("YYYY-MM-DD").nullable().optional(),
   last_contacted_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local").nullable().optional(),
-  contact_every_days: z.number().int().nullable().optional(),
+  contact_every_days: z.coerce.number().int().nullable().optional(),
 };
 
 export default defineTool({
   description: "Manage CRM contacts. Add, update, get with recent interactions and upcoming reminders, delete, or list; due_for_catchup finds contacts whose cadence elapsed.",
   inputSchema: z.discriminatedUnion("action", [
-    z.object({ action: z.literal("add"), name: z.string(), emails: z.array(z.string()).optional(), phones: z.array(z.string()).optional(), company: z.string().optional(), title: z.string().optional(), how_met: z.string().optional(), notes: z.string().optional(), tags: z.array(z.string()).optional(), birthday: z.string().describe("YYYY-MM-DD").optional(), last_contacted_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local").optional(), contact_every_days: z.number().int().optional() }),
+    z.object({ action: z.literal("add"), name: z.string(), emails: jsonInput(z.array(z.string())).optional(), phones: jsonInput(z.array(z.string())).optional(), company: z.string().optional(), title: z.string().optional(), how_met: z.string().optional(), notes: z.string().optional(), tags: jsonInput(z.array(z.string())).optional(), birthday: z.string().describe("YYYY-MM-DD").optional(), last_contacted_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local").optional(), contact_every_days: z.coerce.number().int().optional() }),
     z.object({ action: z.literal("update"), id: z.string(), ...writable }),
     z.object({ action: z.literal("get"), id: z.string() }),
     z.object({ action: z.literal("delete"), id: z.string() }),
-    z.object({ action: z.literal("list"), tag: z.string().optional(), due_for_catchup: z.boolean().optional(), limit: z.number().int().min(1).max(100).default(50) }),
+    z.object({ action: z.literal("list"), tag: z.string().optional(), due_for_catchup: z.boolean().optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }),
   ]),
   async execute(input, ctx) {
     const tenant = tenantFromCtx(ctx);

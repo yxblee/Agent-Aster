@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "../lib/db/index";
 import { tenantFromCtx } from "../lib/tenant";
 import { timezoneFromProfile, toUtcIso } from "../lib/time";
-import { clean } from "../lib/tooling";
+import { clean, jsonInput } from "../lib/tooling";
 
 export default defineTool({
   description: "Record a meeting, call, message, email, or note with a contact; updates last_contacted_at and can create a linked follow-up reminder.",
@@ -12,10 +12,10 @@ export default defineTool({
     kind: z.enum(["meeting", "call", "message", "email", "note"]),
     summary: z.string().min(1),
     occurred_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local").optional(),
-    follow_up: z.union([
-      z.object({ in_days: z.number().int().min(1), title: z.string(), condition: z.string().optional() }),
+    follow_up: jsonInput(z.union([
+      z.object({ in_days: z.coerce.number().int().min(1), title: z.string(), condition: z.string().optional() }),
       z.object({ due_at: z.string().describe("ISO timestamp with Z/offset, or tenant-local YYYY-MM-DDTHH:mm[:ss]; date-only YYYY-MM-DD means 09:00 local"), title: z.string(), condition: z.string().optional() }),
-    ]).optional(),
+    ])).optional(),
   }),
   async execute(input, ctx) {
     const tenant = tenantFromCtx(ctx);

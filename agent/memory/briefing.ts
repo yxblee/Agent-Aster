@@ -2,6 +2,7 @@ import { defineMemory, defineMemoryProvider } from "eve/memory";
 import { db } from "../lib/db/index";
 import { resolveTenant } from "../lib/tenant";
 import { dateKeyInZone, nextOccurrence, timezoneFromProfile, zonedNow } from "../lib/time";
+import { parseJsonValue } from "../lib/tooling";
 
 
 export default defineMemory({
@@ -13,7 +14,7 @@ export default defineMemory({
         if (!tenant || !process.env.DATABASE_URL) return null;
         const sql = await db();
         const profileRows = await sql.unsafe("select data from profile where tenant=$1", [tenant]);
-        const profile = profileRows[0]?.data ?? {};
+        const profile = parseJsonValue(profileRows[0]?.data) ?? {};
         const timezone = timezoneFromProfile(profile);
         const now = new Date();
         const today = dateKeyInZone(now, timezone);
